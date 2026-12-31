@@ -1,0 +1,691 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>煮飯小遊戲</title>
+  <!-- 載入 Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- 載入 Google Fonts (Inter 與 Noto Sans TC) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+  <style>
+    /* 全域字體與基礎樣式 */
+    body {
+      font-family: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #fff7ed;
+      color: #431407;
+      user-select: none;
+    }
+
+    /* 烹飪時的跳動動畫 */
+    @keyframes cookBounce {
+      0%, 100% {
+        transform: translateY(0) scale(1);
+      }
+      50% {
+        transform: translateY(-10px) scale(1.06);
+      }
+    }
+
+    .animate-cook {
+      animation: cookBounce 0.35s ease-in-out infinite;
+    }
+
+    /* 彈窗出現動畫 */
+    @keyframes popIn {
+      0% {
+        transform: scale(0.85);
+        opacity: 0;
+      }
+      100% {
+        transform: scale(1);
+        opacity: 1;
+      }
+    }
+
+    .animate-pop {
+      animation: popIn 0.25s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+    }
+
+    /* 自訂捲軸樣式 */
+    .custom-scrollbar::-webkit-scrollbar {
+      width: 6px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-track {
+      background: #ffedd5;
+      border-radius: 999px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb {
+      background: #fdba74;
+      border-radius: 999px;
+    }
+    .custom-scrollbar::-webkit-scrollbar-thumb:hover {
+      background: #fb923c;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col items-center py-6 px-4 sm:py-8 sm:px-6">
+
+  <!-- 頂部標題與收集進度列 -->
+  <header class="text-center mb-6 w-full max-w-5xl">
+    <h1 class="text-3xl sm:text-4xl font-bold text-[#ea580c] tracking-wide mb-3 drop-shadow-sm">
+      🍳 煮飯小遊戲
+    </h1>
+    <div class="inline-flex items-center gap-2 bg-[#ffedd5] border-2 border-[#fdba74] px-5 py-1.5 rounded-full font-bold text-[#c2410c] text-sm sm:text-base shadow-sm">
+      <span>食譜收集進度：</span>
+      <span id="progressText" class="text-[#ea580c]">0 / 16</span>
+    </div>
+  </header>
+
+  <!-- 遊戲主內容區（響應式雙欄） -->
+  <main class="grid grid-cols-1 lg:grid-cols-12 gap-6 w-full max-w-5xl">
+    
+    <!-- 左側：烹飪鍋與 36 種食材區 (佔 7 欄) -->
+    <section class="lg:col-span-7 bg-white rounded-3xl p-5 sm:p-6 shadow-md border-2 border-[#fed7aa] flex flex-col gap-6">
+      
+      <!-- 1. 烹飪鍋 -->
+      <div>
+        <div class="flex flex-wrap justify-between items-center gap-2 mb-3">
+          <h2 class="text-lg sm:text-xl font-bold text-[#9a3412]">1. 烹飪鍋（最多 4 樣）</h2>
+          <span class="text-xs sm:text-sm text-[#c2410c] bg-[#fff7ed] px-2.5 py-1 rounded-full border border-[#fed7aa]">
+            點擊鍋中食材可移除
+          </span>
+        </div>
+
+        <div class="bg-[#fef3c7] border-4 border-dashed border-[#f59e0b] rounded-2xl p-5 flex flex-col items-center justify-center gap-5 min-h-[180px]" id="potArea">
+          <!-- 4 個食材插槽 -->
+          <div class="flex flex-wrap justify-center gap-3 sm:gap-4" id="potSlots"></div>
+          
+          <!-- 開火烹飪與清空按鈕 -->
+          <div class="flex gap-3 w-full max-w-sm">
+            <button id="cookBtn" class="flex-[2] bg-[#ea580c] hover:bg-[#f97316] active:translate-y-0.5 text-white font-bold text-base sm:text-lg py-3 px-5 rounded-xl shadow-[0_4px_0_#c2410c] active:shadow-[0_2px_0_#c2410c] transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed">
+              🔥 開火烹飪
+            </button>
+            <button id="clearBtn" class="flex-1 bg-slate-200 hover:bg-slate-300 active:translate-y-0.5 text-slate-700 font-bold text-base py-3 px-4 rounded-xl shadow-[0_4px_0_#cbd5e1] active:shadow-[0_2px_0_#cbd5e1] transition-all cursor-pointer">
+              清空
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. 食材區（含分類分頁） -->
+      <div>
+        <h2 class="text-lg sm:text-xl font-bold text-[#9a3412] mb-3">2. 選擇食材（共 59 種）</h2>
+        
+        <!-- 分類分頁 -->
+        <div class="flex flex-wrap gap-2 mb-4" id="categoryTabs"></div>
+        
+        <!-- 食材按鈕網格 -->
+        <div class="grid grid-cols-3 sm:grid-cols-5 gap-2.5 max-h-[310px] overflow-y-auto pr-1.5 custom-scrollbar" id="ingredientsGrid"></div>
+      </div>
+    </section>
+
+    <!-- 右側：食譜圖鑑 (佔 5 欄) -->
+    <section class="lg:col-span-5 bg-white rounded-3xl p-5 sm:p-6 shadow-md border-2 border-[#fed7aa] flex flex-col h-full">
+      <div class="flex justify-between items-center mb-4">
+        <h2 class="text-lg sm:text-xl font-bold text-[#9a3412]">📖 食譜圖鑑</h2>
+        <button id="resetBtn" class="text-xs sm:text-sm text-[#c2410c] hover:text-[#ea580c] underline underline-offset-2 px-2 py-1 rounded transition-colors cursor-pointer">
+          重置進度
+        </button>
+      </div>
+      
+      <div class="flex flex-col gap-3 overflow-y-auto pr-1.5 max-h-[560px] custom-scrollbar" id="recipeList"></div>
+    </section>
+  </main>
+
+  <!-- 料理結果彈窗 -->
+  <div id="resultModal" class="fixed inset-0 bg-[#431407]/60 backdrop-blur-xs hidden items-center justify-center p-4 z-50">
+    <div id="resultModalCard" class="bg-white border-4 border-[#ea580c] rounded-3xl p-7 text-center max-w-sm w-full shadow-2xl animate-pop">
+      <div id="modalBadge" class="inline-block bg-yellow-200 text-yellow-900 font-bold text-sm px-4 py-1 rounded-full mb-3">
+        ✨ 解鎖新食譜！
+      </div>
+      <div id="modalEmoji" class="text-7xl my-3 drop-shadow-sm">🍛</div>
+      <h3 id="modalTitle" class="text-2xl font-bold text-[#ea580c] mb-2">香濃咖哩飯</h3>
+      <p id="modalDesc" class="text-[#7c2d12] text-sm sm:text-base leading-relaxed mb-6">濃郁的咖哩香氣，配飯剛剛好。</p>
+      <button id="closeModalBtn" class="w-full bg-[#ea580c] hover:bg-[#f97316] active:translate-y-0.5 text-white font-bold text-lg py-3 rounded-xl shadow-[0_4px_0_#c2410c] transition-all cursor-pointer">
+        太棒了！
+      </button>
+    </div>
+  </div>
+
+  <!-- 自訂提示與確認彈窗（取代 alert 與 confirm） -->
+  <div id="noticeModal" class="fixed inset-0 bg-[#431407]/50 hidden items-center justify-center p-4 z-50">
+    <div class="bg-white border-2 border-[#fdba74] rounded-2xl p-6 text-center max-w-xs w-full shadow-xl animate-pop">
+      <div id="noticeIcon" class="text-4xl mb-2">🍳</div>
+      <p id="noticeText" class="text-[#431407] font-medium mb-5 leading-relaxed">訊息內容</p>
+      <div id="noticeButtons" class="flex gap-3 justify-center"></div>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // 1. 食材分類與 60 種食材資料
+    // ==========================================
+    const CATEGORIES = [
+      { id: 'all', name: '全部' },
+      { id: 'staple', name: '主食' },
+      { id: 'meat', name: '肉與海鮮' },
+      { id: 'veg', name: '蔬菜菇類' },
+      { id: 'dairy', name: '蛋奶豆' },
+      { id: 'seasoning', name: '調味' },
+      { id: 'fruit', name: '水果甜點' },
+      { id: 'weird', name: '其他' }
+    ];
+
+    const INGREDIENTS = [
+      // 主食 (7)
+      { id: 'rice', name: '白飯', emoji: '🍚', cat: 'staple' },
+      { id: 'noodle', name: '麵條', emoji: '🍜', cat: 'staple' },
+      { id: 'bread', name: '吐司', emoji: '🍞', cat: 'staple' },
+      { id: 'potato', name: '馬鈴薯', emoji: '🥔', cat: 'staple' },
+      { id: 'pasta', name: '麵條', emoji: '🍝', cat: 'staple' },
+      { id: 'bun', name: '饅頭', emoji: '⚪', cat: 'staple' },
+      { id: 'ricecake', name: '年糕', emoji: '🍡', cat: 'staple' },
+      // 肉類與海鮮 (8)
+      { id: 'beef', name: '牛肉', emoji: '🥩', cat: 'meat' },
+      { id: 'chicken', name: '雞肉', emoji: '🍗', cat: 'meat' },
+      { id: 'pork', name: '豬肉', emoji: '🍖', cat: 'meat' },
+      { id: 'shrimp', name: '鮮蝦', emoji: '🦐', cat: 'meat' },
+      { id: 'fish', name: '魚肉', emoji: '🐟', cat: 'meat' },
+      { id: 'bacon', name: '培根', emoji: '🥓', cat: 'meat' },
+      { id: 'sausage', name: '香腸', emoji: '🌭', cat: 'meat' },
+      { id: 'octopus', name: '章魚', emoji: '🐙', cat: 'meat' },
+      // 蔬菜與菇類 (10)
+      { id: 'tomato', name: '番茄', emoji: '🍅', cat: 'veg' },
+      { id: 'carrot', name: '紅蘿蔔', emoji: '🥕', cat: 'veg' },
+      { id: 'onion', name: '洋蔥', emoji: '🧅', cat: 'veg' },
+      { id: 'corn', name: '玉米', emoji: '🌽', cat: 'veg' },
+      { id: 'broccoli', name: '花椰菜', emoji: '🥦', cat: 'veg' },
+      { id: 'cabbage', name: '高麗菜', emoji: '🥬', cat: 'veg' },
+      { id: 'mushroom', name: '香菇', emoji: '🍄', cat: 'veg' },
+      { id: 'garlic', name: '大蒜', emoji: '🧄', cat: 'veg' },
+      { id: 'chili', name: '辣椒', emoji: '🌶️', cat: 'veg' },
+      { id: 'seaweed', name: '海苔', emoji: '🟩', cat: 'veg' },
+      // 蛋奶與豆類 (5)
+      { id: 'egg', name: '雞蛋', emoji: '🥚', cat: 'dairy' },
+      { id: 'cheese', name: '起司', emoji: '🧀', cat: 'dairy' },
+      { id: 'milk', name: '牛奶', emoji: '🥛', cat: 'dairy' },
+      { id: 'tofu', name: '豆腐', emoji: '⬜', cat: 'dairy' },
+      { id: 'butter', name: '奶油', emoji: '🧈', cat: 'dairy' },
+      // 調味 (4)
+      { id: 'curry', name: '咖哩塊', emoji: '🟫', cat: 'seasoning' },
+      { id: 'sugar', name: '糖', emoji: '🍬', cat: 'seasoning' },
+      { id: 'salt', name: '鹽', emoji: '🧂', cat: 'seasoning' },
+      { id: 'soysauce', name: '醬油', emoji: '🍾', cat: 'seasoning' },
+      // 水果與甜點 (14)
+      { id: 'chocolate', name: '巧克力', emoji: '🍫', cat: 'fruit' },
+      { id: 'strawberry', name: '草莓', emoji: '🍓', cat: 'fruit' },
+      { id: 'banana', name: '香蕉', emoji: '🍌', cat: 'fruit' },
+      { id: 'apple', name: '蘋果', emoji: '🍎', cat: 'fruit' },
+      { id: 'grape', name: '葡萄', emoji: '🍇', cat: 'fruit' },
+      { id: 'lemon', name: '檸檬', emoji: '🍋', cat: 'fruit' },
+      { id: 'watermelon', name: '西瓜', emoji: '🍉', cat: 'fruit' },
+      { id: 'mango', name: '芒果', emoji: '🥭', cat: 'fruit' },
+      { id: 'icecream', name: '冰淇淋', emoji: '🍨', cat: 'fruit' },
+      { id: 'honey', name: '蜂蜜', emoji: '🍯', cat: 'fruit' },
+      { id: 'marshmallow', name: '棉花糖', emoji: '☁️', cat: 'fruit' },
+      { id: 'cookie', name: '餅乾', emoji: '🍪', cat: 'fruit' },
+      { id: 'redbean', name: '紅豆', emoji: '🔴', cat: 'fruit' },
+      { id: 'peanutbutter', name: '花生醬', emoji: '🥜', cat: 'fruit' },
+      // 奇葩與神奇食材 (12)
+      { id: 'century_egg', name: '皮蛋', emoji: '🌑', cat: 'weird' },
+      { id: 'cilantro', name: '香菜', emoji: '🌿', cat: 'veg' },
+      { id: 'stinky_tofu', name: '臭豆腐', emoji: '🟫', cat: 'weird' },
+      { id: 'durian', name: '榴槤', emoji: '🟡', cat: 'fruit' },
+      { id: 'kimchi', name: '泡菜', emoji: '🥗', cat: 'weird' },
+      { id: 'wasabi', name: '芥末', emoji: '🟢', cat: 'seasoning' },
+      { id: 'boba', name: '珍珠', emoji: '⚫', cat: 'fruit' },
+      { id: 'cola', name: '可樂', emoji: '🥤', cat: 'weird' },
+      { id: 'coffee', name: '咖啡', emoji: '☕', cat: 'weird' },
+      { id: 'frog', name: '青蛙', emoji: '🐸', cat: 'weird' },
+      { id: 'snail', name: '蝸牛', emoji: '🐌', cat: 'weird' }
+    ];
+
+    // ==========================================
+    // 2. 食譜資料（共 16 道，含法式吐司與 4 道黑暗料理）
+    // ==========================================
+    const RECIPES = [
+      {
+        id: 'tomato_egg',
+        name: '番茄炒蛋',
+        emoji: '🍳',
+        ingredients: ['tomato', 'egg'],
+        desc: '家常經典，酸甜開胃！',
+        hint: '番茄 + 雞蛋'
+      },
+      {
+        id: 'egg_fried_rice',
+        name: '黃金蛋炒飯',
+        emoji: '🍛',
+        ingredients: ['rice', 'egg'],
+        desc: '粒粒分明，簡單又好吃。',
+        hint: '白飯 + 雞蛋'
+      },
+      {
+        id: 'shrimp_fried_rice',
+        name: '蝦仁蛋炒飯',
+        emoji: '🍤',
+        ingredients: ['rice', 'egg', 'shrimp'],
+        desc: '鮮甜蝦仁搭配蛋香，超讚！',
+        hint: '白飯 + 雞蛋 + 鮮蝦'
+      },
+      {
+        id: 'curry_rice',
+        name: '香濃咖哩飯',
+        emoji: '🍛',
+        ingredients: ['rice', 'curry', 'carrot'],
+        desc: '濃郁的咖哩香氣，配飯剛剛好。',
+        hint: '白飯 + 咖哩塊 + 紅蘿蔔'
+      },
+      {
+        id: 'beef_curry',
+        name: '豪華牛肉咖哩',
+        emoji: '🥘',
+        ingredients: ['rice', 'curry', 'beef', 'onion'],
+        desc: '燉煮軟嫩的牛肉加上洋蔥甜味！',
+        hint: '白飯 + 咖哩塊 + 牛肉 + 洋蔥'
+      },
+      {
+        id: 'beef_noodle',
+        name: '紅燒牛肉麵',
+        emoji: '🍜',
+        ingredients: ['noodle', 'beef', 'tomato'],
+        desc: '湯頭濃郁，台灣味十足！',
+        hint: '麵條 + 牛肉 + 番茄'
+      },
+      {
+        id: 'oyakodon',
+        name: '日式親子丼',
+        emoji: '🍲',
+        ingredients: ['rice', 'chicken', 'egg', 'onion'],
+        desc: '滑嫩半熟蛋包覆著雞肉與洋蔥。',
+        hint: '白飯 + 雞肉 + 雞蛋 + 洋蔥'
+      },
+      {
+        id: 'cheese_toast',
+        name: '爆漿起司吐司',
+        emoji: '🥪',
+        ingredients: ['bread', 'cheese'],
+        desc: '熱騰騰的牽絲起司，早餐首選！',
+        hint: '吐司 + 起司'
+      },
+      {
+        id: 'french_toast',
+        name: '法式吐司',
+        emoji: '🍞',
+        ingredients: ['bread', 'egg', 'milk'],
+        desc: '吸滿蛋奶液煎至金黃，鬆軟香甜。',
+        hint: '吐司 + 雞蛋 + 牛奶'
+      },
+      {
+        id: 'pudding',
+        name: '焦糖布丁',
+        emoji: '🍮',
+        ingredients: ['egg', 'milk', 'sugar'],
+        desc: 'ㄉㄨㄞ ㄉㄨㄞ 的幸福甜點！',
+        hint: '雞蛋 + 牛奶 + 糖'
+      },
+      {
+        id: 'cream_shrimp_pasta',
+        name: '白醬鮮蝦麵',
+        emoji: '🍝',
+        ingredients: ['noodle', 'milk', 'cheese', 'shrimp'],
+        desc: '濃郁奶香與鮮蝦的絕妙組合。',
+        hint: '麵條 + 牛奶 + 起司 + 鮮蝦'
+      },
+      {
+        id: 'dark_matter',
+        name: '未知料理',
+        emoji: '🍲',
+        ingredients: [], // 特殊：未配對到任何食譜時的結果
+        isDark: false,
+        desc: '這是一道全新的未知組合，下次試試看別的搭配吧！',
+        hint: '任意沒有在食譜裡的組合'
+      },
+      // 新增 5 道黑暗料理
+      {
+        id: 'wasabi_century_egg_tofu_coffee',
+        name: '芥末皮蛋豆腐味咖啡',
+        emoji: '☕',
+        ingredients: ['coffee', 'century_egg', 'tofu', 'wasabi'],
+        isDark: true,
+        desc: '提神效果 200%，喝一口直接靈魂出竅。',
+        hint: '咖啡 + 皮蛋 + 豆腐 + 芥末'
+      },
+      {
+        id: 'cilantro_durian_stinky_tofu_toast',
+        name: '香菜榴槤臭豆腐三明治',
+        emoji: '🥪',
+        ingredients: ['bread', 'cilantro', 'durian', 'stinky_tofu'],
+        isDark: true,
+        desc: '氣味武器等級，方圓十公尺無人敢靠近。',
+        hint: '吐司 + 香菜 + 榴槤 + 臭豆腐'
+      },
+      {
+        id: 'cola_boba_beef_soup',
+        name: '珍珠可樂牛肉麵',
+        emoji: '🍜',
+        ingredients: ['cola', 'boba', 'beef', 'noodle'],
+        isDark: true,
+        desc: '又甜又鹹還有 Q 彈珍珠與麵條，完全不知道在吃什麼。',
+        hint: '可樂 + 珍珠 + 牛肉 + 麵條'
+      },
+      {
+        id: 'wasabi_chocolate_kimchi_rice',
+        name: '芥末巧克力泡菜飯',
+        emoji: '🍚',
+        ingredients: ['rice', 'wasabi', 'chocolate', 'kimchi'],
+        isDark: true,
+        desc: '冰火五重天，味覺系統直接當機。',
+        hint: '白飯 + 芥末 + 巧克力 + 泡菜'
+      }
+    ];
+
+    // ==========================================
+    // 3. 遊戲狀態管理與 DOM 元素
+    // ==========================================
+    const MAX_SLOTS = 4;
+    const STORAGE_KEY = 'cookingGameUnlocked';
+    let pot = [];
+    let currentCategory = 'all';
+    let isCooking = false;
+    let unlocked = [];
+
+    try {
+      const saved = localStorage.getItem(STORAGE_KEY);
+      if (saved) unlocked = JSON.parse(saved);
+    } catch (e) {
+      unlocked = [];
+    }
+
+    const potSlotsEl = document.getElementById('potSlots');
+    const categoryTabsEl = document.getElementById('categoryTabs');
+    const ingredientsGridEl = document.getElementById('ingredientsGrid');
+    const recipeListEl = document.getElementById('recipeList');
+    const progressTextEl = document.getElementById('progressText');
+    const cookBtn = document.getElementById('cookBtn');
+    const clearBtn = document.getElementById('clearBtn');
+    const resetBtn = document.getElementById('resetBtn');
+
+    const resultModal = document.getElementById('resultModal');
+    const resultModalCard = document.getElementById('resultModalCard');
+    const modalBadge = document.getElementById('modalBadge');
+    const modalEmoji = document.getElementById('modalEmoji');
+    const modalTitle = document.getElementById('modalTitle');
+    const modalDesc = document.getElementById('modalDesc');
+    const closeModalBtn = document.getElementById('closeModalBtn');
+
+    const noticeModal = document.getElementById('noticeModal');
+    const noticeIcon = document.getElementById('noticeIcon');
+    const noticeText = document.getElementById('noticeText');
+    const noticeButtons = document.getElementById('noticeButtons');
+
+    // ==========================================
+    // 4. 自訂提示與確認視窗
+    // ==========================================
+    function showNotice(message, icon = '🍳') {
+      noticeIcon.textContent = icon;
+      noticeText.textContent = message;
+      noticeButtons.innerHTML = '';
+
+      const okBtn = document.createElement('button');
+      okBtn.className = 'bg-[#ea580c] hover:bg-[#f97316] text-white font-bold px-6 py-2 rounded-xl cursor-pointer';
+      okBtn.textContent = '我知道了';
+      okBtn.onclick = () => noticeModal.classList.replace('flex', 'hidden');
+
+      noticeButtons.appendChild(okBtn);
+      noticeModal.classList.replace('hidden', 'flex');
+    }
+
+    function showConfirm(message, onConfirm) {
+      noticeIcon.textContent = '🗑️';
+      noticeText.textContent = message;
+      noticeButtons.innerHTML = '';
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.className = 'bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold px-5 py-2 rounded-xl cursor-pointer';
+      cancelBtn.textContent = '取消';
+      cancelBtn.onclick = () => noticeModal.classList.replace('flex', 'hidden');
+
+      const confirmBtn = document.createElement('button');
+      confirmBtn.className = 'bg-red-500 hover:bg-red-600 text-white font-bold px-5 py-2 rounded-xl cursor-pointer';
+      confirmBtn.textContent = '確定重置';
+      confirmBtn.onclick = () => {
+        noticeModal.classList.replace('flex', 'hidden');
+        onConfirm();
+      };
+
+      noticeButtons.appendChild(cancelBtn);
+      noticeButtons.appendChild(confirmBtn);
+      noticeModal.classList.replace('hidden', 'flex');
+    }
+
+    // ==========================================
+    // 5. 畫面渲染函式
+    // ==========================================
+    function getIngredientById(id) {
+      return INGREDIENTS.find(item => item.id === id);
+    }
+
+    function renderTabs() {
+      categoryTabsEl.innerHTML = '';
+      CATEGORIES.forEach(cat => {
+        const btn = document.createElement('button');
+        const isActive = currentCategory === cat.id;
+        btn.className = isActive
+          ? 'px-3.5 py-1.5 text-sm font-bold rounded-full bg-[#ea580c] text-white border border-[#ea580c] shadow-xs cursor-pointer transition-all'
+          : 'px-3.5 py-1.5 text-sm font-bold rounded-full bg-[#ffedd5] text-[#9a3412] border border-[#fdba74] hover:bg-[#fed7aa] cursor-pointer transition-all';
+        btn.textContent = cat.name;
+        btn.onclick = () => {
+          currentCategory = cat.id;
+          renderTabs();
+          renderIngredients();
+        };
+        categoryTabsEl.appendChild(btn);
+      });
+    }
+
+    function renderIngredients() {
+      ingredientsGridEl.innerHTML = '';
+      const filtered = currentCategory === 'all'
+        ? INGREDIENTS
+        : INGREDIENTS.filter(i => i.cat === currentCategory);
+
+      filtered.forEach(ing => {
+        const btn = document.createElement('button');
+        btn.className = 'bg-[#fff7ed] hover:bg-[#ffedd5] active:scale-95 border-2 border-[#fed7aa] hover:border-[#fb923c] rounded-2xl p-2.5 flex flex-col items-center justify-center gap-1 transition-all cursor-pointer shadow-xs';
+        btn.innerHTML = `
+          <span class="text-3xl leading-none">${ing.emoji}</span>
+          <span class="text-xs sm:text-sm font-bold text-[#7c2d12]">${ing.name}</span>
+        `;
+        btn.onclick = () => addIngredient(ing.id);
+        ingredientsGridEl.appendChild(btn);
+      });
+    }
+
+    function renderPot() {
+      potSlotsEl.innerHTML = '';
+      for (let i = 0; i < MAX_SLOTS; i++) {
+        const slot = document.createElement('div');
+        const hasItem = Boolean(pot[i]);
+
+        slot.className = [
+          'w-16 h-16 sm:w-20 sm:h-20 bg-white border-2 rounded-2xl flex flex-col items-center justify-center transition-all shadow-xs',
+          hasItem ? 'border-[#f59e0b] hover:border-red-400 hover:scale-95 cursor-pointer' : 'border-[#fcd34d] border-dashed',
+          (isCooking && hasItem) ? 'animate-cook' : ''
+        ].join(' ');
+
+        if (hasItem) {
+          const ing = getIngredientById(pot[i]);
+          slot.innerHTML = `
+            <span class="text-3xl sm:text-4xl leading-none">${ing.emoji}</span>
+            <span class="text-[11px] font-medium text-[#78350f] mt-1">${ing.name}</span>
+          `;
+          slot.title = '點擊移除';
+          slot.onclick = () => removeIngredient(i);
+        } else {
+          slot.innerHTML = '<span class="text-2xl text-[#fcd34d] font-bold">+</span>';
+        }
+        potSlotsEl.appendChild(slot);
+      }
+    }
+
+    function renderRecipes() {
+      recipeListEl.innerHTML = '';
+      progressTextEl.textContent = `${unlocked.length} / ${RECIPES.length}`;
+
+      RECIPES.forEach(recipe => {
+        const isUnlocked = unlocked.includes(recipe.id);
+        const card = document.createElement('div');
+
+        if (!isUnlocked) {
+          card.className = 'flex items-center gap-3.5 p-3 rounded-2xl border-2 border-slate-200 bg-slate-100 opacity-75 transition-all';
+        } else if (recipe.isDark) {
+          card.className = 'flex items-center gap-3.5 p-3 rounded-2xl border-2 border-purple-400 bg-purple-50 transition-all';
+        } else {
+          card.className = 'flex items-center gap-3.5 p-3 rounded-2xl border-2 border-[#fed7aa] bg-[#fffaf5] transition-all';
+        }
+
+        const titleColor = !isUnlocked ? 'text-slate-600' : (recipe.isDark ? 'text-purple-800' : 'text-[#7c2d12]');
+        const descColor = !isUnlocked ? 'text-slate-500' : (recipe.isDark ? 'text-purple-700' : 'text-[#9a3412]');
+
+        card.innerHTML = `
+          <div class="text-3xl sm:text-4xl w-12 text-center shrink-0">${isUnlocked ? recipe.emoji : '❓'}</div>
+          <div class="flex-1 min-w-0">
+            <div class="font-bold text-sm sm:text-base ${titleColor}">
+              ${isUnlocked ? recipe.name : '尚未解鎖'}
+            </div>
+            <div class="text-xs sm:text-sm mt-0.5 truncate ${descColor}">
+              ${isUnlocked ? recipe.desc : '提示：' + recipe.hint}
+            </div>
+          </div>
+        `;
+        recipeListEl.appendChild(card);
+      });
+    }
+
+    // ==========================================
+    // 6. 遊戲互動邏輯
+    // ==========================================
+    function addIngredient(id) {
+      if (isCooking) return;
+      if (pot.length >= MAX_SLOTS) {
+        showNotice('鍋子已經滿了（最多 4 樣食材）！可以先移除或直接開火烹飪喔～', '🥘');
+        return;
+      }
+      pot.push(id);
+      renderPot();
+    }
+
+    function removeIngredient(index) {
+      if (isCooking) return;
+      pot.splice(index, 1);
+      renderPot();
+    }
+
+    function clearPot() {
+      if (isCooking) return;
+      pot = [];
+      renderPot();
+    }
+
+    function checkRecipe(selectedIds) {
+      const sortedInput = [...selectedIds].sort().join(',');
+      const match = RECIPES.find(r => {
+        if (r.ingredients.length === 0) return false;
+        return [...r.ingredients].sort().join(',') === sortedInput;
+      });
+      return match || RECIPES.find(r => r.id === 'dark_matter');
+    }
+
+    function cook() {
+      if (isCooking) return;
+      if (pot.length === 0) {
+        showNotice('鍋子是空的喔！請先點擊下方食材加入鍋中。', '🥣');
+        return;
+      }
+
+      isCooking = true;
+      cookBtn.disabled = true;
+      renderPot();
+
+      setTimeout(() => {
+        const result = checkRecipe(pot);
+        const isNew = !unlocked.includes(result.id);
+
+        if (isNew) {
+          unlocked.push(result.id);
+          try {
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(unlocked));
+          } catch (e) {
+            console.warn('無法儲存至 localStorage');
+          }
+          renderRecipes();
+        }
+
+        // 根據是否為黑暗料理或未知料理套用對應風格
+        if (result.isDark) {
+          resultModalCard.className = 'bg-white border-4 border-purple-500 rounded-3xl p-7 text-center max-w-sm w-full shadow-2xl animate-pop';
+          modalBadge.textContent = isNew ? '💀 解鎖黑暗料理！' : '💀 黑暗料理';
+          modalBadge.className = 'inline-block bg-purple-200 text-purple-900 font-bold text-sm px-4 py-1 rounded-full mb-3';
+          modalTitle.className = 'text-2xl font-bold text-purple-700 mb-2';
+          closeModalBtn.className = 'w-full bg-purple-600 hover:bg-purple-700 active:translate-y-0.5 text-white font-bold text-lg py-3 rounded-xl shadow-[0_4px_0_#581c87] transition-all cursor-pointer';
+        } else if (result.id === 'dark_matter') {
+          resultModalCard.className = 'bg-white border-4 border-slate-400 rounded-3xl p-7 text-center max-w-sm w-full shadow-2xl animate-pop';
+          modalBadge.textContent = '🍲 未知料理';
+          modalBadge.className = 'inline-block bg-[#e2e8f0] text-[#334155] font-bold text-sm px-4 py-1 rounded-full mb-3';
+          modalTitle.className = 'text-2xl font-bold text-slate-700 mb-2';
+          closeModalBtn.className = 'w-full bg-slate-500 hover:bg-slate-600 active:translate-y-0.5 text-white font-bold text-lg py-3 rounded-xl shadow-[0_4px_0_#334155] transition-all cursor-pointer';
+        } else {
+          resultModalCard.className = 'bg-white border-4 border-[#ea580c] rounded-3xl p-7 text-center max-w-sm w-full shadow-2xl animate-pop';
+          modalBadge.textContent = isNew ? '✨ 解鎖新食譜！' : '🍽️ 料理完成';
+          modalBadge.className = isNew
+            ? 'inline-block bg-yellow-200 text-yellow-900 font-bold text-sm px-4 py-1 rounded-full mb-3'
+            : 'inline-block bg-slate-200 text-slate-700 font-bold text-sm px-4 py-1 rounded-full mb-3';
+          modalTitle.className = 'text-2xl font-bold text-[#ea580c] mb-2';
+          closeModalBtn.className = 'w-full bg-[#ea580c] hover:bg-[#f97316] active:translate-y-0.5 text-white font-bold text-lg py-3 rounded-xl shadow-[0_4px_0_#c2410c] transition-all cursor-pointer';
+        }
+
+        modalEmoji.textContent = result.emoji;
+        modalTitle.textContent = result.name;
+        modalDesc.textContent = result.desc;
+        resultModal.classList.replace('hidden', 'flex');
+
+        pot = [];
+        isCooking = false;
+        cookBtn.disabled = false;
+        renderPot();
+      }, 650);
+    }
+
+    // 綁定按鈕事件
+    cookBtn.addEventListener('click', cook);
+    clearBtn.addEventListener('click', clearPot);
+    closeModalBtn.addEventListener('click', () => {
+      resultModal.classList.replace('flex', 'hidden');
+    });
+
+    resetBtn.addEventListener('click', () => {
+      showConfirm('確定要清空所有已解鎖的食譜紀錄嗎？', () => {
+        unlocked = [];
+        try {
+          localStorage.removeItem(STORAGE_KEY);
+        } catch (e) {
+          console.warn('無法清除 localStorage');
+        }
+        renderRecipes();
+      });
+    });
+
+    // 初始化遊戲
+    window.addEventListener('DOMContentLoaded', () => {
+      renderTabs();
+      renderIngredients();
+      renderPot();
+      renderRecipes();
+    });
+  </script>
+</body>
+</html>
